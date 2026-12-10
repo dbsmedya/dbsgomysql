@@ -33,19 +33,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   library). Measured 2026-12-10 on Oracle MySQL 8.0.46, 8.4.13 and 9.7.4: the
   whole integration and end-to-end suites pass with every test DSN carrying
   `tinyInt1IsBool=true`. `TestTinyInt1IsBoolIntegration` pins that `Columns`,
-  `TableSpec` and `DiffSpecs` report the same through a pool with the option
-  on as through a default pool. It also pins what the server reports: `BOOL`,
-  `BOOLEAN` and `TINYINT(1)` all capture as `tinyint(1)` and diff equal to one
-  another and unequal to `TINYINT`, while `TINYINT(1) UNSIGNED` reports
-  `tinyint unsigned`. The display width survives only on a signed
-  `TINYINT(1)` and under `ZEROFILL`.
-- Driver behavior a consumer reading result columns itself may notice, from
-  v1.11.0's changelog and measured on the same servers: with `tinyInt1IsBool`
-  on, a signed non-`ZEROFILL` `TINYINT(1)` column (and so `BOOL`/`BOOLEAN`)
-  reports `BOOLEAN`, scans as `bool`, and fails an integer scan. Over the
-  text protocol, a `BIGINT UNSIGNED` value scanned into `any` now arrives as
-  `int64` when it fits and as decimal `[]byte` when it does not, where v1.10.0
-  gave `uint64`; scans into `uint64` are unchanged.
+  `TableSpec` and `DiffSpecs` report the same through pools with the option
+  explicitly off and on. For newly created columns on those servers it also
+  pins what the server reports: `BOOL`, `BOOLEAN` and `TINYINT(1)` capture as
+  `tinyint(1)`, `BOOL` and `BOOLEAN` each diff equal to `TINYINT(1)`, and
+  `TINYINT(1)` diffs unequal to `TINYINT`. `TINYINT(1) UNSIGNED` reports
+  `tinyint unsigned`, so on new columns the display width survives only on a
+  signed `TINYINT(1)` and under `ZEROFILL`. A dictionary entry written before
+  8.0.19 can carry other widths (`docs/COMPAT.md` entry 1).
+- Driver behavior that a consumer reading result columns itself may notice,
+  measured on the same servers with non-NULL values for the `TINYINT`
+  variants and `BIGINT UNSIGNED`. With `tinyInt1IsBool` on, a signed
+  non-`ZEROFILL` `TINYINT(1)` column, and so `BOOL` and `BOOLEAN`, reports
+  database type name `BOOLEAN` and scan type `bool` (`sql.NullBool` when
+  nullable). It scans into `any` as `bool` and fails a scan into an integer,
+  over both the text and the binary protocol. With the option off, the probe
+  found one difference from v1.10.0. Over the text protocol, a
+  `BIGINT UNSIGNED` scanned into `any` arrives as `int64` when it fits (42 was
+  `uint64`) and as decimal `[]byte` when it does not (`MaxUint64` was
+  `uint64`). Scans into `uint64` are unchanged, and so is the binary protocol.
+  This library's replication facts decode such columns from `any` and accept
+  all three forms.
 
 ## [1.6.0] - 2026-11-16
 
