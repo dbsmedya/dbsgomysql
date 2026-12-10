@@ -2455,6 +2455,146 @@ func TestTableSpecCompatPinsIntegration(t *testing.T) {
 	})
 }
 
+// TestTinyInt1IsBoolIntegration pins two things about TINYINT(1) and its
+// BOOL and BOOLEAN aliases. The server keeps an integer display width only on
+// a signed TINYINT(1) and under ZEROFILL, so the aliases capture and diff as
+// tinyint(1), distinct from TINYINT. And the facts read types as text from
+// information_schema, so a pool opened with go-sql-driver's tinyInt1IsBool
+// option, which turns signed TINYINT(1) result columns into booleans, reports
+// exactly what a default pool reports.
+func TestTinyInt1IsBoolIntegration(t *testing.T) {
+	db, schema := testsupport.MySQLDatabase(t, "dbsgomysql_tinyint_bool")
+
+	testsupport.ExecSQL(t, db, `
+		CREATE TABLE `+schema+`.flags (
+			id            INT PRIMARY KEY,
+			width_one     TINYINT(1) DEFAULT 1,
+			bool_alias    BOOL,
+			boolean_alias BOOLEAN NOT NULL DEFAULT 0,
+			plain_tiny    TINYINT,
+			width_four    TINYINT(4),
+			unsigned_one  TINYINT(1) UNSIGNED,
+			zerofill_one  TINYINT(1) ZEROFILL,
+			KEY idx_width_one (width_one),
+			CONSTRAINT chk_boolean_alias CHECK (boolean_alias IN (0, 1))
+		) ENGINE=InnoDB`)
+	testsupport.ExecSQL(t, db, "INSERT INTO "+schema+".flags (id) VALUES (1)")
+	for _, table := range []struct{ name, flag string }{
+		{"as_tinyint1", "TINYINT(1)"},
+		{"as_bool", "BOOL"},
+		{"as_tinyint", "TINYINT"},
+	} {
+		testsupport.ExecSQL(t, db, "CREATE TABLE "+schema+"."+table.name+
+			" (id INT PRIMARY KEY, flag "+table.flag+") ENGINE=InnoDB")
+	}
+
+	cfg, err := mysql.ParseDSN(os.Getenv("DBSGOMYSQL_TEST_DSN"))
+	if err != nil {
+		t.Fatalf("parse test DSN: %v", err)
+	}
+	cfg.DBName = ""
+	if err = cfg.Apply(mysql.TinyInt1IsBool(true)); err != nil {
+		t.Fatalf("apply TinyInt1IsBool: %v", err)
+	}
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		t.Fatalf("connector with TinyInt1IsBool: %v", err)
+	}
+	boolDB := sql.OpenDB(connector)
+	t.Cleanup(func() {
+		if err := boolDB.Close(); err != nil {
+			t.Errorf("close TinyInt1IsBool database: %v", err)
+		}
+	})
+
+	// Control: without the option in effect the comparison below proves nothing.
+	var control any
+	if err := boolDB.QueryRowContext(t.Context(),
+		"SELECT width_one FROM "+schema+".flags WHERE id = 1").Scan(&control); err != nil {
+		t.Fatalf("control read: %v", err)
+	}
+	if control != true {
+		t.Fatalf("control: TINYINT(1) value 1 read through the TinyInt1IsBool pool = %T(%v), "+
+			"want bool(true); the option is not in effect", control, control)
+	}
+
+	type captured struct {
+		columns []validations.TableColumns
+		specs   map[string]validations.TableSpec
+	}
+	capture := func(t *testing.T, pool *sql.DB) captured {
+		t.Helper()
+		inspector := validations.NewInspector(pool, schema)
+		tables := []string{"flags", "as_tinyint1", "as_bool", "as_tinyint"}
+		columns, err := inspector.Columns(t.Context(), tables)
+		if err != nil {
+			t.Fatalf("Columns: %v", err)
+		}
+		specs := make(map[string]validations.TableSpec, len(tables))
+		for _, table := range tables {
+			spec, err := inspector.TableSpec(t.Context(), validations.Ref(schema, table),
+				validations.WithIndexes(), validations.WithConstraints())
+			if err != nil {
+				t.Fatalf("TableSpec %s: %v", table, err)
+			}
+			specs[table] = spec
+		}
+		return captured{columns: columns, specs: specs}
+	}
+	plain := capture(t, db)
+	boolean := capture(t, boolDB)
+
+	if !reflect.DeepEqual(plain, boolean) {
+		t.Errorf("facts differ under TinyInt1IsBool:\n default pool: %+v\n option pool:  %+v",
+			plain, boolean)
+	}
+
+	t.Run("server keeps the width only on signed tinyint(1) and zerofill", func(t *testing.T) {
+		want := map[string]string{
+			"width_one":     "tinyint(1)",
+			"bool_alias":    "tinyint(1)",
+			"boolean_alias": "tinyint(1)",
+			"plain_tiny":    "tinyint",
+			"width_four":    "tinyint",
+			"unsigned_one":  "tinyint unsigned",
+			"zerofill_one":  "tinyint(1) unsigned zerofill",
+		}
+		for _, column := range boolean.specs["flags"].Columns {
+			wantType, ok := want[column.Name]
+			if !ok {
+				continue
+			}
+			if column.Type != wantType || column.NormalizedType != wantType {
+				t.Errorf("%s: Type = %q, NormalizedType = %q, want both %q",
+					column.Name, column.Type, column.NormalizedType, wantType)
+			}
+			delete(want, column.Name)
+		}
+		if len(want) != 0 {
+			t.Errorf("columns not captured: %v", want)
+		}
+	})
+
+	t.Run("BOOL diffs equal to TINYINT(1) and unequal to TINYINT", func(t *testing.T) {
+		for name, specs := range map[string]map[string]validations.TableSpec{
+			"default pool": plain.specs,
+			"option pool":  boolean.specs,
+		} {
+			if diffs := validations.DiffSpecs(specs["as_tinyint1"], specs["as_bool"]); len(diffs) != 0 {
+				t.Errorf("%s: TINYINT(1) against BOOL = %+v, want no differences", name, diffs)
+			}
+			diffs := validations.DiffSpecs(specs["as_tinyint1"], specs["as_tinyint"])
+			want := []validations.SpecDiff{{
+				Kind: validations.ColumnTypeMismatch, Side: validations.SideBoth,
+				Column: "flag", A: "tinyint(1)", B: "tinyint",
+			}}
+			if !reflect.DeepEqual(diffs, want) {
+				t.Errorf("%s: TINYINT(1) against TINYINT = %+v, want %+v", name, diffs, want)
+			}
+		}
+	})
+}
+
 func TestTableSpecCompatEnforcementIntegration(t *testing.T) {
 	db, schema := testsupport.MySQLDatabase(t, "dbsgomysql_spec_enforced")
 
