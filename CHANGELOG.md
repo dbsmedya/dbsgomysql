@@ -10,6 +10,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-10
+
+### Changed
+
+- **The Go floor rises from 1.24 to 1.25.** The test driver
+  `github.com/go-sql-driver/mysql` v1.11.0 declares `go 1.25.0`, so this
+  module's `go` directive follows it. A consumer on Go 1.24 stays on v1.6.0.
+  The development toolchain pin moves from go1.24.13 to go1.25.14.
+- The test-only module requirement on `github.com/go-sql-driver/mysql` moves
+  from v1.10.0 to v1.11.0. It carries v1.10.2's fix for GHSA-9qjq-77h9-895w, a
+  panic on a truncated initial handshake packet. The library packages still
+  import only the standard library, but the requirement is in a consumer's
+  module graph, so a consumer that also uses the driver now resolves v1.11.0
+  or newer. go.sum gains `github.com/klauspost/compress`, which only the
+  driver's own tests and its opt-in `zstd` package import.
+
+### Notes
+
+- Facts read types as text from `information_schema`, so they are unchanged
+  by the driver's opt-in `tinyInt1IsBool` (off by default, never set by this
+  library). Measured 2026-12-10 on Oracle MySQL 8.0.46, 8.4.13 and 9.7.4: the
+  whole integration and end-to-end suites pass with every test DSN carrying
+  `tinyInt1IsBool=true`. `TestTinyInt1IsBoolIntegration` pins that `Columns`,
+  `TableSpec` and `DiffSpecs` report the same through pools with the option
+  explicitly off and on. For newly created columns on those servers it also
+  pins what the server reports: `BOOL`, `BOOLEAN` and `TINYINT(1)` capture as
+  `tinyint(1)`, `BOOL` and `BOOLEAN` each diff equal to `TINYINT(1)`, and
+  `TINYINT(1)` diffs unequal to `TINYINT`. `TINYINT(1) UNSIGNED` reports
+  `tinyint unsigned`, so on new columns the display width survives only on a
+  signed `TINYINT(1)` and under `ZEROFILL`. A dictionary entry written before
+  8.0.19 can carry other widths (`docs/COMPAT.md` entry 1).
+- Driver behavior that a consumer reading result columns itself may notice,
+  measured on the same servers with non-NULL values for the `TINYINT`
+  variants and `BIGINT UNSIGNED`. With `tinyInt1IsBool` on, a signed
+  non-`ZEROFILL` `TINYINT(1)` column, and so `BOOL` and `BOOLEAN`, reports
+  database type name `BOOLEAN` and scan type `bool` (`sql.NullBool` when
+  nullable). It scans into `any` as `bool` and fails a scan into an integer,
+  over both the text and the binary protocol. With the option off, the probe
+  found one difference from v1.10.0. Over the text protocol, a
+  `BIGINT UNSIGNED` scanned into `any` arrives as `int64` when it fits (42 was
+  `uint64`) and as decimal `[]byte` when it does not (`MaxUint64` was
+  `uint64`). Scans into `uint64` are unchanged, and so is the binary protocol.
+  This library's replication facts decode such columns from `any` and accept
+  all three forms.
+
 ## [1.6.0] - 2026-11-16
 
 ### Added
@@ -1157,7 +1202,8 @@ The new `pkg/validations` API is part of the `v0.x` line and may change before
   `U+000D` and `U+0020` — and accepts NBSP, `U+3000`, and leading space
   characters, which MySQL preserves.
 
-[Unreleased]: https://github.com/dbsmedya/dbsgomysql/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/dbsmedya/dbsgomysql/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/dbsmedya/dbsgomysql/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/dbsmedya/dbsgomysql/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/dbsmedya/dbsgomysql/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/dbsmedya/dbsgomysql/compare/v1.3.0...v1.4.0

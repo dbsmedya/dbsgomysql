@@ -188,9 +188,9 @@ func TestLookupCheck(t *testing.T) {
 	}
 }
 
+// Not parallel: since Go 1.25, testing.AllocsPerRun panics while parallel
+// tests run, because their allocations would be counted too.
 func TestLookupCheckDoesNotAllocate(t *testing.T) {
-	t.Parallel()
-
 	allocations := testing.AllocsPerRun(100, func() {
 		entry, ok := LookupCheck(IDTriggersPresent)
 		if !ok || entry.ID != IDTriggersPresent {

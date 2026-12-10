@@ -130,6 +130,13 @@ implementation — Oracle carved out the exception deliberately, because "MySQL
 Connectors make the assumption that `TINYINT(1)` columns originated as `BOOLEAN`
 columns".
 
+On the tested servers the exception covers a signed `TINYINT(1)` only, although
+the 8.0.19 note names `TINYINT(1)` without a sign. A newly created
+`TINYINT(1) UNSIGNED` column reports `tinyint unsigned`, and newly created
+`BOOL` and `BOOLEAN` columns report `tinyint(1)`, on Oracle MySQL 8.0.46,
+8.4.13 and 9.7.4 (measured 2026-12-10). A dictionary entry written before
+8.0.19 can still carry other widths, as described under **Affected**.
+
 A column carrying `ZEROFILL` keeps its width too — MySQL's second documented
 exception. The width remains part of `COLUMN_TYPE` and specifies zero-padding
 for formatted values; it does not change the stored integer or its range.
@@ -166,7 +173,13 @@ matrix pins that new integers are bare, `tinyint(1)` survives, both zerofill
 widths survive and diff as a `ColumnTypeMismatch`, and decimal precision is
 untouched in
 [`TestTableSpecCompatPinsIntegration`](../pkg/validations/validations_integration_test.go),
-verified by the matrix run named in the introduction. `INT ZEROFILL` declared without a width
+verified by the matrix run named in the introduction.
+[`TestTinyInt1IsBoolIntegration`](../pkg/validations/validations_integration_test.go)
+pins the `TINYINT(1)` exception on newly created columns: `BOOL` and `BOOLEAN`
+report `tinyint(1)` and diff equal to `TINYINT(1)` and unequal to `TINYINT`, and
+`TINYINT(1) UNSIGNED` reports `tinyint unsigned`. It also pins that `Columns`,
+`TableSpec` and `DiffSpecs` report the same through go-sql-driver pools with its
+`tinyInt1IsBool` option off and on. `INT ZEROFILL` declared without a width
 reports `int(10) unsigned zerofill` on all three, so preserving the width does
 not make the bare declaration compare unequal to an explicit `INT(10)`.
 

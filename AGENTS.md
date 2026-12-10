@@ -22,7 +22,7 @@ are both gitignored. A clone does not have them, and neither does a worktree.
 | | |
 |---|---|
 | **Module** | `github.com/dbsmedya/dbsgomysql` |
-| **Go floor** | 1.24 — consumers must be on 1.24 or newer |
+| **Go floor** | 1.25 — consumers must be on 1.25 or newer |
 | **Purpose** | A reference library of MySQL schema *facts* and *validations* for Go, plus a registry of MySQL version-specific `information_schema` behavior |
 | **Current version** | see [CHANGELOG.md](CHANGELOG.md) |
 | **Consumers** | [goarchive](https://github.com/dbsmedya/goarchive), gocdc |
@@ -162,7 +162,7 @@ is the same gate CI runs, with no extra surprises waiting in review.
 **Run the gate through `make`. Never substitute a bare `go test ./...`.** The
 Makefile exports `GOTOOLCHAIN` from go.mod's `toolchain` directive, so every
 `go` it invokes runs that exact toolchain. Outside `make` you get your own Go,
-and the two need not agree — `go 1.24.0` in go.mod is a *floor*, so without the
+and the two need not agree — `go 1.25.0` in go.mod is a *floor*, so without the
 pin every contributor compiles against a different release and lint findings
 differ. That has already cost one review cycle.
 
@@ -173,4 +173,5 @@ compiled it. `make tools-check` prints both resolved versions.
 
 The pinned toolchain is past upstream end-of-life. **That is deliberate:** the
 floor is this library's contract, and the gate is what proves it still compiles
-there. Revisit at `v1.0.0`.
+there. The floor moves only when a dependency or the language requires it, and
+moving it is a minor release.

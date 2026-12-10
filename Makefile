@@ -31,11 +31,11 @@ GOLANGCI_VERSION := v2.12.2
 # depending on how it was compiled; upstream says as much and recommends
 # installing a released artifact rather than whatever a package manager built.
 #
-# This is deliberately not GO_VERSION: golangci-lint v2.12.2 declares
-# `go >= 1.25.0`, above this module's floor, so it cannot be built with the
-# pinned module toolchain. It gets its own pin instead of an implicit
-# GOTOOLCHAIN=auto upgrade, which resolved to a different release locally
-# (go1.26.2, via Homebrew) than in CI (go1.25.12).
+# This is deliberately not GO_VERSION: the linter's build toolchain and the
+# module's are separate pins and move separately. The pin dates from a 1.24
+# module floor, below golangci-lint v2.12.2's `go >= 1.25.0`, and it replaced
+# an implicit GOTOOLCHAIN=auto upgrade, which resolved to a different release
+# locally (go1.26.2, via Homebrew) than in CI (go1.25.12).
 GOLANGCI_GO_VERSION := 1.25.12
 
 # The development toolchain, read from go.mod's `toolchain` directive so there
@@ -43,12 +43,13 @@ GOLANGCI_GO_VERSION := 1.25.12
 # drift from what the module itself declares. `ci.yml` reads it back out of here
 # via `make print-go-version`, the same way it reads the linter version.
 #
-# Two directives, two different jobs. `go 1.24.0` is the *consumer* floor and
-# the compatibility unit; raising it would break a consumer on 1.24.5 for no
-# reason. `toolchain go1.24.13` is the *development platform*, ignored entirely
-# when this module is somebody's dependency.
+# Two directives, two different jobs. `go 1.25.0` is the *consumer* floor and
+# the compatibility unit; it rises only when a dependency or the language
+# requires it, as go-sql-driver/mysql v1.11.0's `go 1.25.0` did.
+# `toolchain go1.25.14` is the *development platform*, ignored entirely when
+# this module is somebody's dependency.
 #
-# A floor is not a platform: `go 1.24.0` is satisfied by 1.24, 1.25, and 1.26
+# A floor is not a platform: `go 1.25.0` is satisfied by 1.25, 1.26, and 1.27
 # alike, so every contributor and every agent can be on a different compiler
 # while all of them pass. Vet and lint findings differ across those releases,
 # which is how a failure reaches code review as a surprise instead of arriving
@@ -58,13 +59,12 @@ GOLANGCI_GO_VERSION := 1.25.12
 # developer on a newer Go keeps using it. Exporting GOTOOLCHAIN is what forces
 # the downgrade, so every `go` invocation below runs exactly this toolchain,
 # fetching it on first use and ignoring whatever is on PATH. It also means the
-# gate compiles on the declared floor on every run, so the "Go floor 1.24"
+# gate compiles on the declared floor on every run, so the "Go floor 1.25"
 # promise in AGENTS.md is tested rather than asserted.
 #
-# 1.24 is past upstream end-of-life — 1.24.13 is its final patch. That is a
-# deliberate trade: this is a library whose floor is its contract, and the floor
-# is what the gate must prove. Revisit at v1.0.0 alongside the compatibility
-# rules, when raising the floor is on the table anyway.
+# 1.25 is past upstream end-of-life; 1.25.14 is its newest patch at the time of
+# pinning. That is a deliberate trade: this is a library whose floor is its
+# contract, and the floor is what the gate must prove.
 GO_VERSION := $(shell awk '$$1 == "toolchain" { sub(/^go/, "", $$2); print $$2; exit }' go.mod)
 
 ifeq ($(strip $(GO_VERSION)),)
