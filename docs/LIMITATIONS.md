@@ -41,7 +41,7 @@ versions are recorded.
 
 The MySQL 26.x development line is watched but is not supported until its
 behavior stabilizes and it joins the required test matrix. The Go support floor
-is 1.24.
+is 1.25.
 
 Foreign-key completeness is specifically about registered InnoDB constraints.
 MyISAM does not enforce foreign keys, and NDB Cluster uses different metadata

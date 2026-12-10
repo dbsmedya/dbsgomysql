@@ -10,6 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The Go floor rises from 1.24 to 1.25.** The test driver
+  `github.com/go-sql-driver/mysql` v1.11.0 declares `go 1.25.0`, so this
+  module's `go` directive follows it. A consumer on Go 1.24 stays on v1.6.0.
+  The development toolchain pin moves from go1.24.13 to go1.25.14.
+- The test-only module requirement on `github.com/go-sql-driver/mysql` moves
+  from v1.10.0 to v1.11.0. It carries v1.10.2's fix for GHSA-9qjq-77h9-895w, a
+  panic on a truncated initial handshake packet. The library packages still
+  import only the standard library, but the requirement is in a consumer's
+  module graph, so a consumer that also uses the driver now resolves v1.11.0
+  or newer. go.sum gains `github.com/klauspost/compress`, which only the
+  driver's own tests and its opt-in `zstd` package import.
+
 ## [1.6.0] - 2026-11-16
 
 ### Added

@@ -7,13 +7,13 @@
 > breaking changes wait for v2. Additive APIs and compatible fixes may
 > ship in later v1 releases, so read the changelog when upgrading.
 >
-> v1 requires Go 1.24 or newer. Oracle MySQL support begins at 8.0.40; support
+> Since v1.7.0, v1 requires Go 1.25 or newer. Oracle MySQL support begins at 8.0.40; support
 > for the EOL 8.0 line is transitional. The complete server and distribution
 > contract is in [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 
 **A reference library of MySQL schema facts and validations for Go.**
 
-Module: `github.com/dbsmedya/dbsgomysql` · Go 1.24+ · Status: **stable v1 API**
+Module: `github.com/dbsmedya/dbsgomysql` · Go 1.25+ · Status: **stable v1 API**
 · Version: see [CHANGELOG.md](CHANGELOG.md)
 
 `dbsgomysql` gives Go projects a single, well-tested answer to questions like
